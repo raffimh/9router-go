@@ -94,7 +94,7 @@ func (h *MediaHandler) HandleComboTestModels(w http.ResponseWriter, r *http.Requ
 		if cleanModel == "" {
 			continue
 		}
-		probeRes := h.probeModel(r, cleanModel, kind)
+		probeRes := h.probeModel(r, cleanModel, kind, true)
 		item := comboModelTestItem{
 			Model:     cleanModel,
 			OK:        probeRes.OK,
