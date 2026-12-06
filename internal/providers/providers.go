@@ -26,6 +26,11 @@ type ProviderConfig struct {
 	SearchURL     string            // /v1/search endpoint. Empty means the provider has no search lane.
 	SearchMethod  string            // HTTP method for search: GET or POST (default POST)
 	UsageURL      string            // override /usage endpoint (quota tracker)
+	// DefaultBody fills keys the client omitted in a media request body
+	// (upstream: imageConfig.defaultBody). Only top-level keys; a client value
+	// always wins. Used by P12's Inferhub codex image lane.
+	DefaultBody map[string]any
+
 	// ClaudeMessagesURL is the Claude Messages endpoint of a provider that
 	// serves both wires on one credential (upstream registry `transports[]`,
 	// e.g. alitp-intl). Empty means the provider has a single OpenAI lane and

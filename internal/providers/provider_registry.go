@@ -1335,6 +1335,18 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Website:      "https://hyperbolic.xyz",
 		Notice:       &Notice{APIKeyURL: "https://app.hyperbolic.xyz/settings"},
 	},
+	"inferhub-image": {
+		ID:           "inferhub-image",
+		Name:         "Inferhub",
+		Alias:        "inferhub-image",
+		Category:     CategoryAPIKey,
+		AuthType:     "apikey",
+		Color:        "#6366F1",
+		Icon:         "image",
+		ServiceKinds: []string{"image"},
+		Website:      "https://inferhub.dev",
+		Notice:       &Notice{APIKeyURL: "https://inferhub.dev"},
+	},
 	"inworld": {
 		ID:           "inworld",
 		Name:         "Inworld TTS",
