@@ -12,17 +12,42 @@ rather than merging release tags into a long-lived diff.
 
 | Node patch | Behavior | Status in 9router-go |
 |---|---|---|
-| P1 | reasoning-only stream guard + antigravity envelope unwrap | **Partly native.** Antigravity/`response.candidates` unwrapping and the combo empty-content retry exist (`internal/handlers/chat/combo_empty_content_test.go`). There is no "turn ended with reasoning but no content" rewrite at the SSE layer; a client that sets a tiny `max_tokens` can still get an empty `content` after reasoning. Not ported 1:1 — see *Known gaps*. |
+| P1 | reasoning-only stream guard + antigravity envelope unwrap | **Ported here** for the OpenAI SSE passthrough (the antigravity envelope unwrap and combo empty-content retry were already native). See below. |
 | P2 | finalize usage when the client disconnects mid-stream | **Native.** `internal/handlers/chat/cancel_partial_usage_test.go` pins the contract (canceled turn recorded as an error, not billed). |
 | P3 | `view_image` output: Responses → OpenAI tool output keeps images | **Native.** `internal/handlers/chat/request_test.go` ("Image inside tool_result … tool message + follow-up user message with image_url"). |
 | P4 | `view_image` inlineData: OpenAI → Gemini tool result keeps images | **Native**, same translator path as P3 (`legacy_media.go`, `image_prefetch_*`). |
 | P5 | responses usage in `response.completed` | **Native** / superseded upstream in Node v0.5.86; Go reads provider usage directly. |
-| P6 | Dracula theme: CSS variables | **Not ported.** The dashboard is Svelte and ships light/dark tokens only (`web/src/lib/ui/ThemeToggle.svelte`). Adding a third theme touches every token; out of scope for routing compatibility. |
-| P7 | Dracula theme: theme-store chunk + 3-state toggle | Same as P6. |
+| P6 | Dracula theme: CSS variables | **Ported here.** `.dark.dracula` token block in `web/src/index.css`. |
+| P7 | Dracula theme: theme-store chunk + 3-state toggle | **Ported here.** TopBar/ThemeToggle cycle dark → light → Dracula and persist it under `9router-theme`. |
 | P8 | retired (Qoder quota-112) | n/a — retired upstream. |
 | P9 | River `deepseek-v4.1-flash` must keep native vision + 1M window | **Native.** `internal/providers/caps_pattern.go` (`*deepseek-v4.*` → `Vision: true`, 1M/128k) and `caps_tables.go` (`deepseek-v4.1-flash` → 1M/384k). No negative row to remove. |
 | P12 | `inferhub-image` media provider (adapter + catalog entry + `defaultBody`) | **Ported here.** See below. |
 | P13 | usage estimate must not count inline base64 images as text | **Not needed.** Go does not estimate prompt tokens from `JSON.stringify(body).length`; usage comes from the provider response (verified: a `/v1/chat/completions` turn logged `prompt=35` exactly). |
+
+## P1 in this branch
+
+`internal/handlers/chat/reasoning_guard.go` watches the OpenAI SSE passthrough
+(`forward_response.go`). It tracks whether a turn produced content, a tool call,
+or reasoning; when the terminal chunk arrives with reasoning but no content and
+no tool call, it replaces that chunk with the Node fork's retryable
+`stream_disconnected` error frame followed by `[DONE]`, and suppresses the
+trailing usage chunk. Turns with content or tool calls pass through byte for
+byte.
+
+Scope: the OpenAI passthrough only. Responses-API clients go through the
+`StreamChatToResponses` bridge and Claude clients through the translator; those
+paths have their own terminal handling and are not rewritten by this guard.
+
+## P6/P7 in this branch
+
+- `web/src/index.css`: `.dark.dracula` re-points the twelve design tokens to the
+  Dracula palette (`#282a36` background, `#44475a` current line, `#f8f8f2`
+  foreground, `#8be9fd` links). The element keeps the `dark` class so Tailwind's
+  dark variants and every dark-scoped rule stay active; only the tokens change.
+- `web/src/components/TopBar.svelte` and `web/src/lib/ui/ThemeToggle.svelte`:
+  the theme state is `dark | light | dracula`, cycling in that order, persisted
+  in `localStorage["9router-theme"]` (and the legacy `theme` key TopBar
+  already wrote).
 
 ## P12 in this branch
 
@@ -34,7 +59,7 @@ Five files make `inferhub-image` addressable end to end:
 | `internal/providers/providers_known.go` | `inferhub-image` entry: `ImageURL`, bearer auth, `DefaultBody{complexity:"medium"}` |
 | `internal/providers/registry_models.go` | four models: `cx/gpt-image-2-codex`, `gpt-image-2-codex`, `cbcn/hunyuan-image-alpha`, `alitp/qwen-image-3.0-pro` |
 | `internal/providers/provider_registry.go` | dashboard metadata: name `Inferhub`, icon `image`, `serviceKinds: ["image"]` |
-| `internal/handlers/chat/multimodal.go` + `internal/handlerutil/response.go` | merge `DefaultBody` into the forwarded body for keys the client did not set (client value, including `null`, wins) |
+| `internal/handlers/media/media_forward_conn.go` + `internal/handlerutil/response.go` | merge `DefaultBody` into the forwarded body for keys the client did not set (client value, including `null`, wins) |
 
 Resulting surface:
 
@@ -82,6 +107,9 @@ curl -s -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   passes on Linux. On Windows, three pre-existing file-mode tests fail
   (`catalog_sync_atomic_test.go`, `settings_atomicwrite_test.go`) because NTFS
   reports 0666 for a 0640 file — unrelated to this branch.
+- P1 is pinned by `reasoning_guard_test.go` (guard classification) and
+  `reasoning_guard_e2e_test.go` (the passthrough stream turns a reasoning-only
+  terminal into the error frame plus `[DONE]`, and leaves a served turn alone).
 - Runtime: a `linux/amd64` build was run against a copy of the production
   9Router 0.5.128 database. `GET /v1/models/image` listed exactly the four
   `inferhub-image/*` ids, a real `POST /v1/images/generations` answered 200
@@ -89,10 +117,8 @@ curl -s -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
 
 ## Known gaps
 
-- P1's reasoning-only rewrite is not implemented 1:1. Practical effect: a
-  request whose `max_tokens` is smaller than the reasoning budget can return an
-  empty `content` instead of a retryable error. Normal client budgets are far
-  above that; verify with your own models before relying on very small budgets.
-- Dracula theme is not carried over (dashboard dark mode instead).
-- Everything else in P1–P13 is either native (P2, P3, P4, P5, P9), retired (P8)
-  or unnecessary (P13).
+- P1's guard covers the OpenAI SSE passthrough only. A reasoning-only turn on
+  the Responses bridge or the Claude translator is not rewritten (their
+  terminal handling already differs).
+- Everything else in P1–P13 is either native (P2, P3, P4, P5, P9), retired (P8),
+  unnecessary (P13), or ported here (P1, P6, P7, P12).
