@@ -101,7 +101,7 @@ func (h *MediaHandler) HandleComboTestModels(w http.ResponseWriter, r *http.Requ
 		if cleanModel == "" {
 			continue
 		}
-		probeRes := h.probeModel(r, cleanModel, kind)
+		probeRes := h.probeModel(r, cleanModel, kind, true)
 		// A combo can be stored as "llm" while its seats serve only embeddings:
 		// that kind is also what keeps the card visible under Combo and Routing,
 		// so embedding combos are commonly saved that way. When the chat probe
@@ -111,7 +111,7 @@ func (h *MediaHandler) HandleComboTestModels(w http.ResponseWriter, r *http.Requ
 		// hinge on matching an error phrase. A seat that is truly dead fails the
 		// embedding probe too and keeps its original chat error.
 		if !probeRes.OK && kind != "embedding" {
-			if alt := h.probeModel(r, cleanModel, "embedding"); alt.OK {
+			if alt := h.probeModel(r, cleanModel, "embedding", true); alt.OK {
 				probeRes = alt
 			}
 		}
