@@ -1682,7 +1682,7 @@
             type="button"
             onclick={handleTestAllCompatibleModels}
             disabled={compatibleRows.length === 0 || compatibleTestAllRunning}
-            title="Test all sends a real completion per model and consumes account quota"
+            title="Test all sends a real completion per model and consumes account quota. Probes are not recorded in Usage."
             class="inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] border border-border bg-surface-2 px-3 text-xs font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >
             <span class="material-symbols-outlined text-[16px]">{compatibleTestAllRunning ? 'progress_activity' : 'science'}</span>
@@ -1709,7 +1709,7 @@
             Disable dead models
           </button>
         </div>
-        <p class="text-xs text-text-muted">Test all sends a real completion per model and consumes account quota.</p>
+        <p class="text-xs text-text-muted">Test all sends a real completion per model and consumes account quota. Probes are diagnostics, not traffic, so they are not recorded in Usage.</p>
         <p class="text-xs text-text-muted">Remove all deletes this node's imported models and the aliases pointing at them; models that ship with the build stay.</p>
         {#if !canImportCompatible}
           <p class="text-xs text-text-muted">Add a connection to enable importing models.</p>
@@ -2115,7 +2115,7 @@
                   onclick={() => testModel(model.id)}
                   disabled={isTestingThis}
                   class="rounded p-0.5 text-text-muted transition-opacity hover:bg-sidebar hover:text-primary opacity-100 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
-                  title={modelTestErrors[model.id] || (testStatus === 'ok' ? 'Test Passed' : 'Test')}
+                  title={modelTestErrors[model.id] || (testStatus === 'ok' ? 'Test Passed (probe only — not counted in Usage)' : 'Test (probe only — not counted in Usage)')}
                 >
                   {#if isTestingThis}
                     <span class="material-symbols-outlined text-sm animate-spin text-primary">progress_activity</span>
