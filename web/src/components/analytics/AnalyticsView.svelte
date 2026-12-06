@@ -754,8 +754,9 @@
     </div>
 
     {#if !stats.recentRequests || stats.recentRequests.length === 0}
-      <div class="flex-1 flex items-center justify-center text-text-muted text-xs">
-        No requests recorded yet.
+      <div class="flex-1 flex flex-col items-center justify-center gap-1 text-text-muted text-xs">
+        <span>No requests recorded yet.</span>
+        <span class="text-[11px] text-text-subtle">Model Test probes are diagnostics and are not counted as usage.</span>
       </div>
     {:else}
       <div class="flex-1 overflow-y-auto">
@@ -787,11 +788,21 @@
                   ></span>
                 </td>
                 <td class="py-1.5 pr-2 min-w-0">
-                  <span class="inline-flex items-center gap-1 max-w-full truncate font-mono text-[11px]" title={req.loopWarning ? `⚠️ ${req.loopWarning} · ${req.model}` : req.model}>
-                    {#if req.loopWarning}
-                      <span class="text-amber-500 text-[11px] shrink-0">⚠️</span>
+                  <span class="flex min-w-0 flex-col">
+                    <span class="inline-flex items-center gap-1 max-w-full truncate font-mono text-[11px]" title={req.loopWarning ? `⚠️ ${req.loopWarning} · ${req.model}` : req.model}>
+                      {#if req.loopWarning}
+                        <span class="text-amber-500 text-[11px] shrink-0">⚠️</span>
+                      {/if}
+                      <span class="truncate">{req.model}</span>
+                    </span>
+                    {#if req.provider}
+                      <!-- The model id alone does not say which connection served
+                           it (two providers can publish the same upstream model),
+                           so the row names the provider exactly as the map does. -->
+                      <span class="truncate text-[10px] text-text-subtle" title={req.provider}>
+                        {topologyName(req.provider)}
+                      </span>
                     {/if}
-                    <span class="truncate">{req.model}</span>
                   </span>
                 </td>
                 <td class="py-1.5 pr-3 text-right whitespace-nowrap">
