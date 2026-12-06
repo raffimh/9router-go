@@ -761,7 +761,7 @@
       {:else}
         <div class="flex flex-col gap-1 max-h-[55vh] overflow-y-auto sm:max-h-[350px]">
           {#each models as model, idx}
-            {@const caps = getModelCaps(model)}
+            {@const caps = capsForModel(model) || getModelCaps(model)}
             {@const levels = comboThinkingLevels(capsForModel(model)?.thinkingLevels)}
             {@const parsedThinking = parseComboModelThinking(model)}
             {@const status = capsStatus(model)}
