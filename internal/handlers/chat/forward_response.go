@@ -73,11 +73,8 @@ func (h *ChatHandler) handleStreamResponse(ctx context.Context, w http.ResponseW
 		// opening a new tool-call index without an id aborts strict
 		// OpenAI-compatible clients mid-turn (upstream 95c9d03e).
 		toolFill := internalproxy.NewStreamToolCallIDFill()
-		var streamUsage *translator.OpenAIUsage
-		err := internalproxy.ScanStream(upstream, func(payload []byte) {
-			if patched, changed := toolFill.Fill(payload); changed {
-				payload = patched
-			}
+		guard := &reasoningOnlyGuard{}
+		writeFrame := func(payload []byte) {
 			if metrics.TTFT == 0 {
 				metrics.TTFT = time.Since(startTime).Milliseconds()
 			}
@@ -89,6 +86,22 @@ func (h *ChatHandler) handleStreamResponse(ctx context.Context, w http.ResponseW
 			if flusher != nil {
 				flusher.Flush()
 			}
+		}
+		var streamUsage *translator.OpenAIUsage
+		err := internalproxy.ScanStream(upstream, func(payload []byte) {
+			if patched, changed := toolFill.Fill(payload); changed {
+				payload = patched
+			}
+			// A turn that thought until the budget ran out carries no answer;
+			// replace its terminal chunk with a retryable error (P1).
+			if action, replacement := guard.Observe(payload); action != reasoningPass {
+				if action == reasoningReplace {
+					writeFrame(replacement)
+					writeFrame([]byte("[DONE]"))
+				}
+				return
+			}
+			writeFrame(payload)
 			// Only a chunk carrying the JSON `"usage"` key can yield usage:
 			// every parser below (ParseResponseUsage, ParseResponsesUsage,
 			// AccumulateClaudeStreamUsage) unmarshals a struct with a
