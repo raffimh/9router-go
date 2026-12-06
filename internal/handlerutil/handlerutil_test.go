@@ -403,3 +403,29 @@ func TestContextHelpers_SessionAndBeta(t *testing.T) {
 		t.Errorf("empty version GetClientAnthropicVersion = %q, want empty", got)
 	}
 }
+
+func TestProbeContextUsageDialect(t *testing.T) {
+	var nilCtx context.Context
+	if IsProbeContext(nilCtx) || ProbeRecordsUsage(nilCtx) {
+		t.Fatal("nil context must not read as a probe")
+	}
+	if IsProbeContext(t.Context()) || ProbeRecordsUsage(t.Context()) {
+		t.Fatal("a normal request context must not read as a probe")
+	}
+
+	unmetered := WithProbeContext(t.Context())
+	if !IsProbeContext(unmetered) {
+		t.Fatal("WithProbeContext must mark a probe")
+	}
+	if ProbeRecordsUsage(unmetered) {
+		t.Fatal("an unattended probe must not record usage")
+	}
+
+	metered := WithMeteredProbeContext(t.Context())
+	if !IsProbeContext(metered) {
+		t.Fatal("a metered probe must still be a probe for routing gates")
+	}
+	if !ProbeRecordsUsage(metered) {
+		t.Fatal("a manual Test probe must record usage")
+	}
+}
