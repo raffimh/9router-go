@@ -9,7 +9,7 @@
     Plus,
     X
   } from 'lucide-svelte'
-  import type { Combo, ComboRulesPreview, SmartRule } from '../../api/client'
+  import type { Combo, ComboRulesPreview, ModelCaps, SmartRule } from '../../api/client'
   import { api } from '../../api/client'
   import { getModelCaps } from '../../lib/models'
   import Button from '../../lib/ui/Button.svelte'
@@ -181,6 +181,53 @@
   let sortKey = $state<ComboSortKey>('manual')
   let sortNote = $state('')
   let modelMeta = $state<ModelMetaMap | null>(null)
+
+  // Capability chips must agree with the provider page, which reads the
+  // server's capability tables. getModelCaps is only an id heuristic and does
+  // not know custom providers (e.g. deepseek-v4 behind a compatible node), so
+  // the server's per-provider map is fetched here and takes precedence.
+  // Keys are the fully qualified combo ids: "<alias>/<model id>".
+  let serverModelCaps = $state<Record<string, ModelCaps>>({})
+  let capsGeneration = 0
+  let capsLoadedFor = $state('')
+
+  $effect(() => {
+    if (!isOpen) return
+    const prefixes = [...new Set(
+      models
+        .map((id) => (id.includes('/') ? id.slice(0, id.indexOf('/')) : ''))
+        .filter(Boolean)
+    )].sort()
+    const key = prefixes.join('|')
+    if (!key || key === capsLoadedFor) return
+    const generation = ++capsGeneration
+    Promise.all(
+      prefixes.map(async (prefix) => {
+        try {
+          const data = await api.getModelCaps(prefix)
+          return [prefix, data?.caps || {}] as const
+        } catch {
+          // A provider the dashboard cannot resolve keeps the heuristic
+          // fallback rather than losing its chips.
+          return [prefix, {}] as const
+        }
+      })
+    ).then((results) => {
+      if (generation !== capsGeneration) return
+      const next: Record<string, ModelCaps> = { ...serverModelCaps }
+      for (const [prefix, caps] of results) {
+        for (const [id, entry] of Object.entries(caps)) {
+          next[`${prefix}/${id}`] = entry
+        }
+      }
+      serverModelCaps = next
+      capsLoadedFor = key
+    })
+  })
+
+  function modelCapsFor(model: string) {
+    return serverModelCaps[model] || getModelCaps(model)
+  }
 
   // Draft model testing state
   let isTestingDraft = $state(false)
@@ -703,7 +750,7 @@
       {:else}
         <div class="flex flex-col gap-1 max-h-[55vh] overflow-y-auto sm:max-h-[350px]">
           {#each models as model, idx}
-            {@const caps = getModelCaps(model)}
+            {@const caps = modelCapsFor(model)}
             <div
               class="group flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 transition-colors {draggedIdx === idx ? 'opacity-40 bg-brand-500/10' : dragOverIdx === idx ? 'border-2 border-brand-500 bg-brand-500/5' : 'bg-black/[0.02] hover:bg-black/[0.04] dark:bg-white/[0.02] dark:hover:bg-white/[0.04]'}"
               draggable="true"
