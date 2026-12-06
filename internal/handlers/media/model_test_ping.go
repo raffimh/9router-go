@@ -71,7 +71,7 @@ func (h *MediaHandler) HandleTestModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	handlerutil.WriteJSON(w, http.StatusOK, h.probeModel(r, req.Model, req.Kind))
+	handlerutil.WriteJSON(w, http.StatusOK, h.probeModel(r, req.Model, req.Kind, true))
 }
 
 // ProbeModelForHealth runs one probe for the model-health scheduler.
@@ -90,19 +90,27 @@ func (h *MediaHandler) ProbeModelForHealth(ctx context.Context, model string) te
 	if err != nil {
 		return testModelResult{Error: err.Error()}
 	}
-	return h.probeModel(req, model, "")
+	return h.probeModel(req, model, "", false)
 }
 
 // probeModel runs one probe and turns whatever the kind's handler answered into
 // a verdict. A 200 is not a pass: a passthrough endpoint copies the upstream
 // status through, so a provider that answers 200 with an empty or error-shaped
 // body has to be read out of the payload, not the status line.
-func (h *MediaHandler) probeModel(r *http.Request, model, kind string) testModelResult {
+func (h *MediaHandler) probeModel(r *http.Request, model, kind string, recordUsage bool) testModelResult {
 	start := time.Now()
 	payload := probeFor(kind, model)
 	ctx, cancel := context.WithTimeout(r.Context(), testModelTimeout)
 	defer cancel()
-	ctx = handlerutil.WithProbeContext(ctx)
+	if recordUsage {
+		// A manual Test is operator-requested traffic: it must be visible in
+		// Usage, as it is in the Node dashboard's internal /v1 probe.
+		ctx = handlerutil.WithMeteredProbeContext(ctx)
+	} else {
+		// The health scheduler runs unattended; its probes must not create a
+		// usage row or a byProvider bucket nobody asked for (#280).
+		ctx = handlerutil.WithProbeContext(ctx)
+	}
 
 	probe, err := http.NewRequestWithContext(ctx, http.MethodPost, probePath(kind), payload.body)
 	if err != nil {
