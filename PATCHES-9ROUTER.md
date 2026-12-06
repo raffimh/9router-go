@@ -122,11 +122,17 @@ without touching routing:
 - **Usage attribution.** Recent Requests used to print only the upstream model,
   so two connections publishing the same model id looked identical. Each row now
   names the provider/connection that served it, using the same node map as the
-  topology. The Test buttons say that probes are diagnostics and are not counted
-  as usage (the probe-exclusion contract is pinned by
-  `internal/integration/model_test_probe_usage_test.go`). The topology remains
-  windowed: a provider appears once it has requests in the selected period, so an
-  idle connection is absent from Today but returns under 7d/30d.
+  topology. The topology remains windowed: a provider appears once it has
+  requests in the selected period, so an idle connection is absent from Today
+  but returns under 7d/30d.
+- **Manual model tests are metered.** The dashboard Test button now records the
+  real completion it sends, matching the Node dashboard, whose Test travels
+  through the normal `/v1` lane. `WithMeteredProbeContext` keeps the probe
+  routing gates (no breakers, affinity or availability) while allowing the
+  usage row; `ProbeModelForHealth` still uses the unmetered context so the
+  unattended health scheduler cannot create traffic nobody sent (#280).
+  `internal/integration/model_test_probe_usage_test.go` pins both the upstream
+  call and the recorded usage row.
 
 Verified locally against a copy of the production DB: the `gpt` combo editor
 showed vision + reasoning for `logits/deepseek/deepseek-v4.1-flash`,

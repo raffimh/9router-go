@@ -934,15 +934,13 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 
 	usage := translator.GetAndClearUsage(ctx)
 	if completed {
-		// A dashboard "Test" probe (POST /api/models/test) is dispatched into
-		// this very handler, and it reaches the provider for real — but it is
-		// not operator traffic. Recording it wrote a usageHistory row and a
-		// byProvider bucket, so the probed provider appeared on the Usage
-		// Overview topology map having "served" a request nobody sent, and
-		// the daily totals counted a token bill that was never metered
-		// (#280). Every other probe side effect here is already gated on the
-		// context; this is the one that was not.
-		if handlerutil.IsProbeContext(ctx) {
+		// The automatic model-health scheduler probes through this handler and
+		// must not record usage: it would create a byProvider bucket for a
+		// request nobody sent (#280). A manual dashboard Test is different: it
+		// is operator-requested, and the Node dashboard's Test travels through
+		// the normal /v1 lane and is metered. WithMeteredProbeContext marks
+		// that case, so only the unattended probes are skipped here.
+		if handlerutil.IsProbeContext(ctx) && !handlerutil.ProbeRecordsUsage(ctx) {
 			fwdErr = nil
 			return nil
 		}

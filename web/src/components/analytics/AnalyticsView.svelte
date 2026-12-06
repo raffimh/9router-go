@@ -756,7 +756,7 @@
     {#if !stats.recentRequests || stats.recentRequests.length === 0}
       <div class="flex-1 flex flex-col items-center justify-center gap-1 text-text-muted text-xs">
         <span>No requests recorded yet.</span>
-        <span class="text-[11px] text-text-subtle">Model Test probes are diagnostics and are not counted as usage.</span>
+        <span class="text-[11px] text-text-subtle">Model Test sends a real completion, so it appears here too.</span>
       </div>
     {:else}
       <div class="flex-1 overflow-y-auto">
