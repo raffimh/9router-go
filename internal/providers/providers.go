@@ -33,6 +33,11 @@ type ProviderConfig struct {
 	// override per connection lives in providerSpecificData.quotaHeaders
 	// and wins over this preset.
 	QuotaHeaders HeaderQuotaNames
+	// DefaultBody fills keys the client omitted in a media request body
+	// (upstream: imageConfig.defaultBody). Only top-level keys; a client value
+	// always wins. Used by P12's Inferhub codex image lane.
+	DefaultBody map[string]any
+
 	// ClaudeMessagesURL is the Claude Messages endpoint of a provider that
 	// serves both wires on one credential (upstream registry `transports[]`,
 	// e.g. alitp-intl). Empty means the provider has a single OpenAI lane and
