@@ -104,6 +104,28 @@
   --app-link: #ea7855;
 }
 
+/* Dracula theme (port of the Node fork's P6). The element carries both `dark`
+ * (so Tailwind's dark: variants and every dark-scoped rule apply) and
+ * `dracula`, which only re-points the design tokens. Palette from
+ * draculatheme.com: background #282a36, current line #44475a, foreground
+ * #f8f8f2, comment #6272a4, cyan #8be9fd. Text steps are lifted above the
+ * comment grey where they carry body copy so contrast stays at AA. */
+.dark.dracula {
+  color-scheme: dark;
+  --app-bg: #282a36;
+  --app-bg-alt: #21222c;
+  --app-surface: #2f3140;
+  --app-surface-2: #44475a;
+  --app-surface-3: #525568;
+  --app-sidebar: rgba(33, 34, 44, 0.85);
+  --app-border: #44475a;
+  --app-border-subtle: #383a48;
+  --app-link: #8be9fd;
+  --app-text-main: #f8f8f2;
+  --app-text-muted: #b8bcd6;
+  --app-text-subtle: #8b8fae;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
