@@ -121,6 +121,14 @@ func (h *MediaHandler) tryMediaForwardConn(
 		return &mediaForwardAttemptErr{status: http.StatusInternalServerError, jsonMsg: err.Error(), retryable: false}
 	}
 
+	// Per-provider defaults the client did not send. Upstream spells the same
+	// thing imageConfig.defaultBody; Inferhub's codex image lane rejects its
+	// server-side "low" complexity default, so P12 injects "medium" here when
+	// the client omitted the field. A client value always wins.
+	if !isMultipartRequest(r) {
+		baseFinalBody = handlerutil.MergeDefaultBody(baseFinalBody, providerCfg.DefaultBody)
+	}
+
 	connIDStr := ""
 	if conn != nil {
 		connIDStr = conn.ID[:min(8, len(conn.ID))]
