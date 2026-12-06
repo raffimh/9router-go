@@ -813,6 +813,18 @@ var KnownProviders = map[string]ProviderConfig{
 		ImageURL:   "https://router.huggingface.co",
 		STTURL:     "https://router.huggingface.co/hf-inference/models",
 	},
+	// inferhub-image is the operator-supplied Inferhub text-to-image lane. It is
+	// an OpenAI-compatible image endpoint with its own bearer key, so it needs
+	// an ImageURL rather than a chat BaseURL. The catalog entry lives in
+	// registry_models.go (four models) and provider_registry.go (dashboard
+	// card). Port of the 9router Node fork patch P12.
+	"inferhub-image": {
+		BaseURL:     "https://api.inferhub.dev",
+		AuthHeader:  "Authorization",
+		AuthScheme:  "bearer",
+		ImageURL:    "https://api.inferhub.dev/v1/images/generations",
+		DefaultBody: map[string]any{"complexity": "medium"},
+	},
 	"inworld": {
 		BaseURL:    "https://api.inworld.ai/tts/v1/voice",
 		AuthHeader: "Authorization",
