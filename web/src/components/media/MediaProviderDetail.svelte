@@ -403,6 +403,37 @@
   let isTestingExample = $state(false)
   let exampleResponse = $state<string | null>(null)
   let exampleLatency = $state<number | null>(null)
+  // Image/video previews are rendered next to the JSON, matching the Node
+  // dashboard. The raw b64_json stays in the payload copy but is masked in the
+  // pretty-printed view so a 700 KB string does not bury the response.
+  let exampleImageUrl = $state('')
+  let exampleVideoUrl = $state('')
+  let exampleObjectUrl = ''
+
+  function releaseExampleObjectUrl() {
+    if (exampleObjectUrl) {
+      URL.revokeObjectURL(exampleObjectUrl)
+      exampleObjectUrl = ''
+    }
+  }
+
+  function maskLargePayload(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(maskLargePayload)
+    if (value && typeof value === 'object') {
+      const out: Record<string, unknown> = {}
+      for (const [key, inner] of Object.entries(value as Record<string, unknown>)) {
+        if (key === 'b64_json' && typeof inner === 'string' && inner.length > 100) {
+          out[key] = `<${inner.length} chars base64>`
+        } else if (typeof inner === 'string' && inner.length > 100 && /^data:[^,]+,/.test(inner)) {
+          out[key] = `<${inner.length} chars data URI>`
+        } else {
+          out[key] = maskLargePayload(inner)
+        }
+      }
+      return out
+    }
+    return value
+  }
 
   $effect(() => {
     if (kind === 'video') {
@@ -521,6 +552,9 @@
   async function handleTestExample() {
     isTestingExample = true
     exampleResponse = null
+    exampleImageUrl = ''
+    exampleVideoUrl = ''
+    releaseExampleObjectUrl()
     const start = performance.now()
     try {
       const defaultModel = selectedModelId || mediaModels[0]?.id || ''
@@ -625,7 +659,29 @@
       const cType = res.headers.get('content-type') || ''
       if (cType.includes('application/json')) {
         const json = await res.json()
-        exampleResponse = JSON.stringify(json, null, 2)
+        if (kind === 'image') {
+          const first = Array.isArray(json?.data) ? json.data[0] : null
+          const b64 = first?.b64_json || json?.b64_json
+          exampleImageUrl = b64
+            ? `data:image/png;base64,${b64}`
+            : (typeof first?.url === 'string' ? first.url : '')
+        } else if (kind === 'video') {
+          const first = Array.isArray(json?.data) ? json.data[0] : null
+          exampleVideoUrl = json?.video?.url || first?.url || json?.url || ''
+        }
+        exampleResponse = JSON.stringify(maskLargePayload(json), null, 2)
+      } else if (cType.startsWith('image/')) {
+        const blob = await res.blob()
+        releaseExampleObjectUrl()
+        exampleObjectUrl = URL.createObjectURL(blob)
+        exampleImageUrl = exampleObjectUrl
+        exampleResponse = `// Received image binary: ${blob.type || 'image/png'} (${blob.size} bytes)`
+      } else if (cType.startsWith('video/')) {
+        const blob = await res.blob()
+        releaseExampleObjectUrl()
+        exampleObjectUrl = URL.createObjectURL(blob)
+        exampleVideoUrl = exampleObjectUrl
+        exampleResponse = `// Received video binary: ${blob.type || 'video/mp4'} (${blob.size} bytes)`
       } else if (cType.includes('audio/') || cType.includes('octet-stream')) {
         const blob = await res.blob()
         exampleResponse = `// Received audio binary: ${blob.type || 'audio/mp3'} (${blob.size} bytes)`
@@ -1205,6 +1261,42 @@
             Response {exampleLatency ? `(${exampleLatency}ms)` : ''}
           </span>
         </div>
+        {#if kind === 'image' && exampleImageUrl}
+          <div class="mb-2">
+            <div class="flex items-center justify-end mb-1.5">
+              <a
+                href={exampleImageUrl}
+                download="image.png"
+                class="inline-flex items-center gap-1 text-xs text-text-muted hover:text-primary transition-colors"
+              >
+                <span class="material-symbols-outlined text-[14px]">download</span>
+                Download
+              </a>
+            </div>
+            <img
+              src={exampleImageUrl}
+              alt="Generated"
+              class="max-w-full rounded-lg border border-border"
+              loading="lazy"
+              decoding="async"
+            />
+          </div>
+        {/if}
+        {#if kind === 'video' && exampleVideoUrl}
+          <div class="mb-2">
+            <div class="flex items-center justify-end mb-1.5">
+              <a
+                href={exampleVideoUrl}
+                download="video.mp4"
+                class="inline-flex items-center gap-1 text-xs text-text-muted hover:text-primary transition-colors"
+              >
+                <span class="material-symbols-outlined text-[14px]">download</span>
+                Download
+              </a>
+            </div>
+            <video controls src={exampleVideoUrl} class="max-w-full rounded-lg border border-border"></video>
+          </div>
+        {/if}
         <pre class="bg-sidebar rounded-lg px-3 py-2.5 text-xs font-mono text-text-main overflow-x-auto whitespace-pre-wrap break-all opacity-70">{exampleResponse || defaultResponse}</pre>
       </div>
     </div>
