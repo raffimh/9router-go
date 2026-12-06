@@ -119,6 +119,14 @@ without touching routing:
   URL) with a Download link, supports binary image/video responses, and masks
   large `b64_json`/data-URI values in the pretty-printed JSON — the Node
   dashboard's `GenericExampleCard` behavior.
+- **Usage attribution.** Recent Requests used to print only the upstream model,
+  so two connections publishing the same model id looked identical. Each row now
+  names the provider/connection that served it, using the same node map as the
+  topology. The Test buttons say that probes are diagnostics and are not counted
+  as usage (the probe-exclusion contract is pinned by
+  `internal/integration/model_test_probe_usage_test.go`). The topology remains
+  windowed: a provider appears once it has requests in the selected period, so an
+  idle connection is absent from Today but returns under 7d/30d.
 
 Verified locally against a copy of the production DB: the `gpt` combo editor
 showed vision + reasoning for `logits/deepseek/deepseek-v4.1-flash`,
