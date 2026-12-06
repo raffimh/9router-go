@@ -34,8 +34,10 @@
   // and every already-installed dashboard follows the new one.
   const TELEGRAM_GROUP_URL = 'https://luqman-v1.github.io/9router-go/tg'
 
-  // Theme state
-  let isDark = $state(true)
+  // Theme state. Dracula is `dark` plus the `.dracula` token override so the
+  // Tailwind dark: variants keep applying; the three states cycle.
+  type Theme = 'dark' | 'light' | 'dracula'
+  let theme = $state<Theme>('dark')
   let isDonateOpen = $state(false)
   let isChangelogOpen = $state(false)
   let isLogoutNoticeOpen = $state(false)
@@ -56,28 +58,38 @@
   $effect(() => {
     if (typeof window !== 'undefined') {
       const stored = localStorage.getItem('9router-theme') || localStorage.getItem('theme')
-      if (stored === 'light') {
-        isDark = false
-      } else if (stored === 'dark') {
-        isDark = true
+      if (stored === 'light' || stored === 'dark' || stored === 'dracula') {
+        theme = stored
       } else {
-        isDark = document.documentElement.classList.contains('dark')
+        theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
       }
-      applyTheme(isDark)
+      applyTheme(theme)
     }
   })
 
-  function applyTheme(dark: boolean) {
-    document.documentElement.classList.toggle('dark', dark)
-    document.documentElement.classList.toggle('light', !dark)
-    localStorage.setItem('9router-theme', dark ? 'dark' : 'light')
-    localStorage.setItem('theme', dark ? 'dark' : 'light')
+  function applyTheme(next: Theme) {
+    const el = document.documentElement
+    // Dracula keeps `dark` on purpose: every dark-scoped rule and every
+    // Tailwind dark: variant must stay active, only the tokens change.
+    el.classList.toggle('dark', next !== 'light')
+    el.classList.toggle('light', next === 'light')
+    el.classList.toggle('dracula', next === 'dracula')
+    localStorage.setItem('9router-theme', next)
+    localStorage.setItem('theme', next)
   }
 
   function toggleTheme() {
-    isDark = !isDark
-    applyTheme(isDark)
+    theme = theme === 'dark' ? 'light' : theme === 'light' ? 'dracula' : 'dark'
+    applyTheme(theme)
   }
+
+  const themeMenuItem = $derived(
+    theme === 'dark'
+      ? { label: 'Switch to light mode', icon: 'light_mode' }
+      : theme === 'light'
+        ? { label: 'Switch to Dracula theme', icon: 'palette' }
+        : { label: 'Switch to dark mode', icon: 'dark_mode' },
+  )
 
   async function handleLogout() {
     // With Require login off there is no server session to end: the login view
@@ -324,8 +336,8 @@
       <div class="my-1 border-t border-border-subtle" role="separator"></div>
 
       <MenuItem
-        label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-        icon={isDark ? 'light_mode' : 'dark_mode'}
+        label={themeMenuItem.label}
+        icon={themeMenuItem.icon}
         onSelect={toggleTheme}
       />
       <MenuItem label="Change Log" icon="history" onSelect={() => (isChangelogOpen = true)} />
