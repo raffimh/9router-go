@@ -101,6 +101,31 @@ curl -s -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   localhost:20137/v1/images/generations
 ```
 
+## Dashboard UI parity (not a Node patch)
+
+Two places where the Go dashboard disagreed with the Node dashboard, both fixed
+without touching routing:
+
+- **Combo editor capability chips.** `CreateComboModal.svelte` called
+  `getModelCaps(id)`, an id-substring heuristic that does not know custom
+  providers (so `deepseek-v4.1-flash` on a compatible node showed no vision or
+  reasoning icon). The editor now fetches `/api/models/caps?provider=<alias>`
+  for every provider prefix in the member list and keys the result by the full
+  combo id; the heuristic remains only as the fallback for a provider the
+  dashboard cannot resolve. This is the same server map the provider page and
+  the combo cards already use.
+- **Text-to-image response card.** `MediaProviderDetail.svelte` printed the raw
+  `b64_json` response. It now renders the generated image (or a `data:`/`https:`
+  URL) with a Download link, supports binary image/video responses, and masks
+  large `b64_json`/data-URI values in the pretty-printed JSON — the Node
+  dashboard's `GenericExampleCard` behavior.
+
+Verified locally against a copy of the production DB: the `gpt` combo editor
+showed vision + reasoning for `logits/deepseek/deepseek-v4.1-flash`,
+`river/deepseek-ai/DeepSeek-V4.1-Flash-1017`, and `surplus/deepseek-v4.1-flash-1017`;
+the image page rendered the returned image above JSON containing
+`"b64_json": "<208 chars base64>"`.
+
 ## Verified
 
 - Unit tests: `go test ./internal/providers/ ./internal/handlerutil/ ./internal/handlers/chat/ ./internal/handlers/media/`
