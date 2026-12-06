@@ -185,6 +185,35 @@ func UpdateModelInBody(body []byte, modelName string) []byte {
 	return out
 }
 
+// MergeDefaultBody fills in top-level keys from defaults that the client did
+// not set. A client value always wins, including an explicit null: only keys
+// missing from the body are added. Bodies that are not JSON objects are
+// returned unchanged.
+func MergeDefaultBody(body []byte, defaults map[string]any) []byte {
+	if len(defaults) == 0 {
+		return body
+	}
+	var m map[string]any
+	if err := json.Unmarshal(body, &m); err != nil || m == nil {
+		return body
+	}
+	changed := false
+	for k, v := range defaults {
+		if _, ok := m[k]; !ok {
+			m[k] = v
+			changed = true
+		}
+	}
+	if !changed {
+		return body
+	}
+	out, err := json.Marshal(m)
+	if err != nil {
+		return body
+	}
+	return out
+}
+
 // SetAuthHeader applies the provider's auth scheme to the request.
 func SetAuthHeader(req *http.Request, apiKey, authHeader, authScheme string) {
 	if authHeader == "" {

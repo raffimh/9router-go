@@ -91,6 +91,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "huggingface": "hf",
   "hyperbolic": "hyp",
   "iflow": "if",
+  "inferhub-image": "inferhub-image",
   "inworld": "inworld",
   "jina-ai": "jina-ai",
   "kenari": "ki",
@@ -3853,6 +3854,44 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     {
       "id": "iflow-rome-30ba3b",
       "name": "iFlow ROME"
+    }
+  ],
+  "inferhub-image": [
+    {
+      "id": "cx/gpt-image-2-codex",
+      "name": "GPT Image 2 (Codex)",
+      "params": [
+        "n",
+        "size"
+      ],
+      "kind": "image"
+    },
+    {
+      "id": "gpt-image-2-codex",
+      "name": "GPT Image 2 Codex",
+      "params": [
+        "n",
+        "size"
+      ],
+      "kind": "image"
+    },
+    {
+      "id": "cbcn/hunyuan-image-alpha",
+      "name": "Hunyuan Image Alpha",
+      "params": [
+        "n",
+        "size"
+      ],
+      "kind": "image"
+    },
+    {
+      "id": "alitp/qwen-image-3.0-pro",
+      "name": "Qwen Image 3.0 Pro",
+      "params": [
+        "n",
+        "size"
+      ],
+      "kind": "image"
     }
   ],
   "inworld": [
