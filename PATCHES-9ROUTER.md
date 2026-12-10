@@ -5,14 +5,16 @@ patches **P1–P13** on top of `luqman-v1/9router-go`. The Node patches edit
 minified Next.js chunks, so they cannot be applied here; what is ported is the
 behavior, in Go source, with tests.
 
-Base: `main` @ `1.9.18-exp.11`. Rebase this branch on each upstream release
-rather than merging release tags into a long-lived diff.
+Base: stable tag `v1.9.19` (`55e2cbad`, 14 Dec 2026). Rebase this branch on
+each upstream release rather than merging release tags into a long-lived diff.
+(`main` was at `1.9.20-exp.2` when this was checked; the stable line is used
+here because production follows the release tag.)
 
 ## Status map
 
 | Node patch | Behavior | Status in 9router-go |
 |---|---|---|
-| P1 | reasoning-only stream guard + antigravity envelope unwrap | **Ported here** for the OpenAI SSE passthrough (the antigravity envelope unwrap and combo empty-content retry were already native). See below. |
+| P1 | reasoning-only stream guard + antigravity envelope unwrap | **Ported here** for the OpenAI SSE passthrough (the antigravity envelope unwrap and combo empty-content retry were already native). Upstream #1919 now serves `reasoning_details`-only turns; the guard deliberately matches `reasoning_content`/`reasoning`/`thinking` and leaves `reasoning_details` alone, so the two do not overlap. See below. |
 | P2 | finalize usage when the client disconnects mid-stream | **Native.** `internal/handlers/chat/cancel_partial_usage_test.go` pins the contract (canceled turn recorded as an error, not billed). |
 | P3 | `view_image` output: Responses → OpenAI tool output keeps images | **Native.** `internal/handlers/chat/request_test.go` ("Image inside tool_result … tool message + follow-up user message with image_url"). |
 | P4 | `view_image` inlineData: OpenAI → Gemini tool result keeps images | **Native**, same translator path as P3 (`legacy_media.go`, `image_prefetch_*`). |
@@ -142,10 +144,20 @@ the image page rendered the returned image above JSON containing
 
 ## Verified
 
+- Rebase check (18 Dec 2026): the ten patch commits replayed onto stable
+  `v1.9.19` (`55e2cbad`, 188 upstream commits after `1.9.19-exp.1`) with no
+  conflicts. No patch had been superseded word-for-word by upstream
+  (`inferhub-image`, Dracula, the reasoning guard and the dashboard fixes have
+  no upstream equivalent), so all ten commits were kept. `ProviderConfig`
+  still carries both upstream's `QuotaHeaders` and P12's `DefaultBody`.
+  Upstream's `reasoning_details` carrier fix (#1919) is compatible: this
+  branch's P1 guard does not treat that field as reasoning.
 - Unit tests: `go test ./internal/providers/ ./internal/handlerutil/ ./internal/handlers/chat/ ./internal/handlers/media/`
-  passes on Linux. On Windows, three pre-existing file-mode tests fail
+  passes on Linux. On Windows, the pre-existing file-mode tests fail
   (`catalog_sync_atomic_test.go`, `settings_atomicwrite_test.go`) because NTFS
-  reports 0666 for a 0640 file — unrelated to this branch.
+  reports 0666 for a 0640 file, and `TestRedactStoredSecretsSkipsWalkWhenOnlyTheMaskedKeyCarriesALiteral`
+  fails its allocation ratchet; that test also fails on clean `origin/main`.
+  All are unrelated to this branch.
 - P1 is pinned by `reasoning_guard_test.go` (guard classification) and
   `reasoning_guard_e2e_test.go` (the passthrough stream turns a reasoning-only
   terminal into the error frame plus `[DONE]`, and leaves a served turn alone).
