@@ -5,14 +5,16 @@ patches **P1–P13** on top of `luqman-v1/9router-go`. The Node patches edit
 minified Next.js chunks, so they cannot be applied here; what is ported is the
 behavior, in Go source, with tests.
 
-Base: `main` @ `1.9.18-exp.11`. Rebase this branch on each upstream release
-rather than merging release tags into a long-lived diff.
+Base: stable tag `v1.9.22` (`63f0f90c`, 28 Dec 2026). Rebase this branch on
+each upstream release rather than merging release tags into a long-lived diff.
+(`main` was at `1.9.23-exp.2` when this was checked; the stable line is used
+here because production follows the release tag.)
 
 ## Status map
 
 | Node patch | Behavior | Status in 9router-go |
 |---|---|---|
-| P1 | reasoning-only stream guard + antigravity envelope unwrap | **Ported here** for the OpenAI SSE passthrough (the antigravity envelope unwrap and combo empty-content retry were already native). See below. |
+| P1 | reasoning-only stream guard + antigravity envelope unwrap | **Ported here** for the OpenAI SSE passthrough (the antigravity envelope unwrap and combo empty-content retry were already native). Upstream #1919 now serves `reasoning_details`-only turns; the guard deliberately matches `reasoning_content`/`reasoning`/`thinking` and leaves `reasoning_details` alone, so the two do not overlap. See below. |
 | P2 | finalize usage when the client disconnects mid-stream | **Native.** `internal/handlers/chat/cancel_partial_usage_test.go` pins the contract (canceled turn recorded as an error, not billed). |
 | P3 | `view_image` output: Responses → OpenAI tool output keeps images | **Native.** `internal/handlers/chat/request_test.go` ("Image inside tool_result … tool message + follow-up user message with image_url"). |
 | P4 | `view_image` inlineData: OpenAI → Gemini tool result keeps images | **Native**, same translator path as P3 (`legacy_media.go`, `image_prefetch_*`). |
@@ -109,11 +111,11 @@ without touching routing:
 - **Combo editor capability chips.** `CreateComboModal.svelte` called
   `getModelCaps(id)`, an id-substring heuristic that does not know custom
   providers (so `deepseek-v4.1-flash` on a compatible node showed no vision or
-  reasoning icon). The editor now fetches `/api/models/caps?provider=<alias>`
-  for every provider prefix in the member list and keys the result by the full
-  combo id; the heuristic remains only as the fallback for a provider the
-  dashboard cannot resolve. This is the same server map the provider page and
-  the combo cards already use.
+  reasoning icon). Upstream `v1.9.22` now fetches `/api/models/caps` into its
+  `thinkingCaps` state (`capsForModel`), so this patch reuses that official
+  fetch instead of making a second request; the chips read
+  `capsForModel(model) || getModelCaps(model)`, which is the same server map
+  the provider page and the combo cards already use.
 - **Text-to-image response card.** `MediaProviderDetail.svelte` printed the raw
   `b64_json` response. It now renders the generated image (or a `data:`/`https:`
   URL) with a Download link, supports binary image/video responses, and masks
@@ -142,10 +144,28 @@ the image page rendered the returned image above JSON containing
 
 ## Verified
 
+- Rebase check (1 Jan 2027): the ten patch commits replayed onto stable
+  `v1.9.22` (`63f0f90c`, 473 upstream commits after `v1.9.19`). No patch had
+  been closed by an upstream equivalent, so all ten commits were kept. Two
+  conflicts were resolved by merging with official code:
+  - `forward_response.go` (P1): upstream's terminal tracking
+    (`hasTerminal`/`hasDone`/`claudeShaped`/`relayed` + `closePassthroughStream`)
+    now shares the passthrough callback with the reasoning guard. The guard
+    sets `hasDone` when it writes its replacement terminal so the truncation
+    closer does not append a second terminal.
+  - `CreateComboModal.svelte` (capability chips): upstream added the official
+    server capability fetch (`thinkingCaps`/`capsForModel`); the duplicate
+    fetcher from this patch was removed and the chip line now prefers
+    `capsForModel(model)`, keeping the id heuristic only as fallback.
+  `ProviderConfig` still carries both upstream's `QuotaHeaders` and P12's
+  `DefaultBody`. Upstream's `reasoning_details` carrier fix (#1919) is
+  compatible: this branch's P1 guard does not treat that field as reasoning.
 - Unit tests: `go test ./internal/providers/ ./internal/handlerutil/ ./internal/handlers/chat/ ./internal/handlers/media/`
-  passes on Linux. On Windows, three pre-existing file-mode tests fail
+  passes on Linux. On Windows, the pre-existing file-mode tests fail
   (`catalog_sync_atomic_test.go`, `settings_atomicwrite_test.go`) because NTFS
-  reports 0666 for a 0640 file — unrelated to this branch.
+  reports 0666 for a 0640 file, and `TestRedactStoredSecretsSkipsWalkWhenOnlyTheMaskedKeyCarriesALiteral`
+  fails its allocation ratchet; that test also fails on clean `origin/main`.
+  All are unrelated to this branch.
 - P1 is pinned by `reasoning_guard_test.go` (guard classification) and
   `reasoning_guard_e2e_test.go` (the passthrough stream turns a reasoning-only
   terminal into the error frame plus `[DONE]`, and leaves a served turn alone).
