@@ -73,6 +73,20 @@ func (h *ChatHandler) handleStreamResponse(ctx context.Context, w http.ResponseW
 		// opening a new tool-call index without an id aborts strict
 		// OpenAI-compatible clients mid-turn (upstream 95c9d03e).
 		toolFill := internalproxy.NewStreamToolCallIDFill()
+		guard := &reasoningOnlyGuard{}
+		writeFrame := func(payload []byte) {
+			if metrics.TTFT == 0 {
+				metrics.TTFT = time.Since(startTime).Milliseconds()
+			}
+			frame := append([]byte("data: "), payload...)
+			frame = append(frame, '\n', '\n')
+			_, _ = metrics.ResponseBuf.Write(frame)
+			metrics.NoteOutput(time.Now())
+			_, _ = hw.Write(frame)
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
 		var streamUsage *translator.OpenAIUsage
 		// Terminal tracking mirrors sseCopier: a stream whose upstream ends
 		// without its closing frames must not present truncated text as a
@@ -92,17 +106,19 @@ func (h *ChatHandler) handleStreamResponse(ctx context.Context, w http.ResponseW
 			if patched, changed := toolFill.Fill(payload); changed {
 				payload = patched
 			}
-			if metrics.TTFT == 0 {
-				metrics.TTFT = time.Since(startTime).Milliseconds()
+			// A turn that thought until the budget ran out carries no answer;
+			// replace its terminal chunk with a retryable error (P1).
+			if action, replacement := guard.Observe(payload); action != reasoningPass {
+				if action == reasoningReplace {
+					// The replacement closes the stream itself, so the
+					// truncation closer must not append a second terminal.
+					hasDone = true
+					writeFrame(replacement)
+					writeFrame([]byte("[DONE]"))
+				}
+				return
 			}
-			frame := append([]byte("data: "), payload...)
-			frame = append(frame, '\n', '\n')
-			_, _ = metrics.ResponseBuf.Write(frame)
-			metrics.NoteOutput(time.Now())
-			_, _ = hw.Write(frame)
-			if flusher != nil {
-				flusher.Flush()
-			}
+			writeFrame(payload)
 			// Only a chunk carrying the JSON `"usage"` key can yield usage:
 			// every parser below (ParseResponseUsage, ParseResponsesUsage,
 			// AccumulateClaudeStreamUsage) unmarshals a struct with a
